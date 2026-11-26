@@ -1,0 +1,14 @@
+.git
+.venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+**/__pycache__
+**/*.egg-info
+reports
+.env*
+*.baseline.json
+coverage.xml
+.coverage*
+build
+dist

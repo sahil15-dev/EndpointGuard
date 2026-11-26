@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EndpointGuard report</title>
+<style>
+:root {
+  color-scheme: light dark; --bg:#f4f6fc; --card:#fff; --text:#15213b;
+  --muted:#4c5874; --line:#d8dfee; --good:#07764f; --bad:#ae273f;
+  --blue:#3663ce; --violet:#7854ae;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#101626; --card:#1a2337; --text:#edf2ff; --muted:#bac6e2;
+  --line:#344362; --good:#70e2af; --bad:#ffa0ae; --blue:#8eafff; --violet:#c7a2ff; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:1rem/1.5 system-ui,sans-serif; }
+main { width:min(68rem,calc(100% - 2rem)); margin:3rem auto; }
+h1,h2,h3 { line-height:1.2; margin:0; }
+h1 { font-size:clamp(2rem,6vw,3.4rem); letter-spacing:-.04em; }
+header p,.meta,.empty { color:var(--muted); }
+.summary,.grid { display:grid; gap:1rem; }
+.summary { grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); margin:2rem 0; }
+.grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); margin-top:1rem; }
+article,.metric { background:var(--card); border:1px solid var(--line);
+  border-radius:1rem; padding:1.25rem; overflow-wrap:anywhere; }
+.metric strong { display:block; font-size:1.65rem; }
+.title { display:flex; gap:1rem; justify-content:space-between; align-items:baseline; }
+.passed { color:var(--good); } .failed { color:var(--bad); }
+.badge { font-weight:700; text-transform:uppercase; font-size:.8rem; }
+ul { padding-left:1.3rem; } li+li { margin-top:.4rem; }
+svg { display:block; width:100%; height:2rem; margin-top:.45rem; }
+.track { fill:var(--line); } .p50 { fill:var(--blue); } .p95 { fill:var(--violet); }
+.latency { display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:.9rem; }
+code { font-size:.88em; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>EndpointGuard</h1>
+  <p>API check report · <time datetime="{{ run.started_at }}">{{ run.started_at }}</time>
+    · v{{ run.version }}</p>
+</header>
+<section class="summary" aria-label="Run summary">
+  <div class="metric">Run result<strong class="{{ run.status }}">{{ run.status|capitalize }}</strong></div>
+  <div class="metric">Endpoints passed<strong>{{ run.passed }}</strong></div>
+  <div class="metric">Endpoints failed<strong>{{ run.failed }}</strong></div>
+</section>
+<h2>Endpoints</h2>
+<div class="grid">
+{% for item in run.endpoints %}
+<article>
+  <div class="title"><h3>{{ item.name }}</h3>
+    <span class="badge {{ item.status }}">{{ item.status }}</span></div>
+  <p class="meta">{{ item.samples }} sample(s) · HTTP {{ item.statuses|join(', ') or '—' }}</p>
+  {% if item.p95_ms is not none %}
+  <div class="latency"><span>p50 {{ '%.1f'|format(item.p50_ms) }} ms</span>
+    <span>p95 {{ '%.1f'|format(item.p95_ms) }} ms</span></div>
+  <svg viewBox="0 0 300 30" preserveAspectRatio="none" role="img"
+    aria-label="p50 and p95 on a shared scale from zero to {{ scale }} milliseconds">
+    <rect class="track" width="300" height="10" rx="3" />
+    <rect class="p50" width="{{ 300 * item.p50_ms / scale }}" height="10" rx="3" />
+    <rect class="track" y="17" width="300" height="10" rx="3" />
+    <rect class="p95" y="17" width="{{ 300 * item.p95_ms / scale }}" height="10" rx="3" />
+  </svg>
+  {% else %}<p class="empty">No completed response timing</p>{% endif %}
+  {% if item.issues %}
+  <ul class="failed">{% for issue in item.issues %}<li>{{ issue.message }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if item.warnings %}
+  <ul>{% for warning in item.warnings %}<li>Warning · {{ warning.message }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if item.drift %}
+  <h4>Response-shape drift</h4>
+  <ul>{% for change in item.drift %}
+    <li><code>{{ change.path }}</code> · {{ change.kind }}
+      ({{ 'potentially breaking' if change.breaking else 'nonbreaking' }})</li>
+  {% endfor %}</ul>
+  {% endif %}
+</article>
+{% endfor %}
+</div>
+</main>
+</body>
+</html>

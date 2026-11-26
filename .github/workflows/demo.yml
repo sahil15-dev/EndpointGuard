@@ -1,0 +1,24 @@
+name: Local demo
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Generate and verify reports
+        run: |
+          code=0
+          endpointguard demo --output-dir reports || code=$?
+          test "$code" -eq 1
+          python -c "import json; r=json.load(open('reports/report.json')); assert (r['passed'], r['failed']) == (2, 5)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: endpointguard-demo
+          path: reports/
+          if-no-files-found: error

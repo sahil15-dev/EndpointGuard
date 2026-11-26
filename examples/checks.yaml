@@ -1,0 +1,22 @@
+# Replace both URLs with an endpoint you are authorized to check.
+allowlist:
+  - https://api.example.com/v1/health
+endpoints:
+  - name: API health
+    url: https://api.example.com/v1/health
+    method: GET
+    timeout: 3
+    expected_status: 200
+    samples: 3
+    retries: 1
+    latency_limit_ms: 750
+    required_headers: [Content-Type]
+    schema:
+      type: object
+      required: [ok, updated_at]
+      properties:
+        ok: {type: boolean}
+        updated_at: {type: string}
+    freshness:
+      pointer: /updated_at
+      max_age_seconds: 300
