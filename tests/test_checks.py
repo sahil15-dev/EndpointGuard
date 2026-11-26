@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
+from endpointguard import checks, demo
 from endpointguard.checks import Result, is_fresh, run_checks
 from endpointguard.config import Endpoint, Freshness
 from endpointguard.drift import Shape
@@ -264,3 +265,61 @@ def test_concurrency_is_bounded():
     )
     assert peak == 2
     assert [result.name for result in results] == [entry.name for entry in entries]
+
+
+def test_actual_loopback_transport_ignores_environment(monkeypatch):
+    for variable in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]:
+        monkeypatch.setenv(variable, "http://127.0.0.1:1")
+    monkeypatch.setenv("NO_PROXY", "")
+    monkeypatch.setenv("SSL_CERT_FILE", "unavailable-ca.pem")
+    with demo.server() as (_, origin):
+        entries = demo.endpoints(origin)[:1]
+        allowed = asyncio.run(run_checks(entries, 1, demo_origin=origin))
+        denied = asyncio.run(run_checks(entries, 1))
+    assert allowed[0].statuses == [200]
+    assert denied[0].issues[0].code == "destination"
+
+
+def test_response_duration_uses_measured_clock(monkeypatch):
+    readings = iter([10.0, 10.025])
+    monkeypatch.setattr(checks, "perf_counter", lambda: next(readings))
+    result = run(lambda request: httpx.Response(200), latency_limit_ms=20)
+    assert result.latencies == pytest.approx([25])
+    assert result.issues[0].message == "Latency exceeded 20 ms"
+
+
+@pytest.mark.parametrize("address", ["unexpected", "2606:4700::1111%2", "2001:db8::1"])
+def test_unexpected_dns_addresses_are_blocked(address):
+    async def resolver(host, port):
+        return [address]
+
+    result = asyncio.run(
+        run_checks(
+            [Endpoint("Check", URL)],
+            1,
+            resolver=resolver,
+            transport=httpx.MockTransport(lambda _: pytest.fail("should not connect")),
+        )
+    )
+    assert result[0].issues[0].export()["severity"] == "critical"
+
+
+def test_public_ipv6_retains_authority():
+    async def resolver(host, port):
+        return ["2606:4700::1111"]
+
+    def handler(request):
+        assert request.url.host == "2606:4700::1111"
+        assert request.headers["host"] == "api.example.com"
+        assert request.extensions["sni_hostname"] == "api.example.com"
+        return httpx.Response(200)
+
+    result = asyncio.run(
+        run_checks(
+            [Endpoint("Check", URL)],
+            1,
+            resolver=resolver,
+            transport=httpx.MockTransport(handler),
+        )
+    )
+    assert not result[0].failed

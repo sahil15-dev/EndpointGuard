@@ -71,9 +71,18 @@ def endpoints(origin: tuple[str, int]) -> list[Endpoint]:
     return [
         Endpoint("Healthy", base + "/healthy", schema=schema, required_headers=("content-type",)),
         Endpoint("Slow", base + "/slow", samples=3, latency_limit_ms=75),
-        Endpoint("Broken contract", base + "/broken", schema=schema),
-        Endpoint("Stale timestamp", base + "/stale", freshness=Freshness("/updated_at", 300)),
+        Endpoint(
+            "Broken contract", base + "/broken", schema=schema, report_fields=frozenset({"ok"})
+        ),
+        Endpoint(
+            "Stale timestamp",
+            base + "/stale",
+            freshness=Freshness("/updated_at", 300),
+            report_fields=frozenset({"updated_at"}),
+        ),
         Endpoint("HTTP error", base + "/error"),
         Endpoint("Flaky", base + "/flaky", retries=1),
-        Endpoint("Schema drift", base + "/drift"),
+        Endpoint(
+            "Schema drift", base + "/drift", report_fields=frozenset({"items", "id", "label"})
+        ),
     ]

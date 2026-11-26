@@ -23,12 +23,12 @@ def test_nested_array_optional_and_nullable_changes():
     )
     changes = {(item.path, item.kind): item.breaking for item in compare(before, after)}
     assert changes == {
-        ("$.items[].id", "Types changed (integer to integer, null)"): True,
+        ("$.items[].id", "Nullability changed"): True,
         ("$.items[].meta.active", "Field became optional"): True,
         ("$.items[].retired", "Field removed"): True,
         ("$.items[].added", "Field added"): False,
     }
-    assert not compare(observed([]), observed([{"id": 1}]))
+    assert not list(compare(observed([]), observed([{"id": 1}])))
 
 
 def test_shape_omits_secrets_and_values():

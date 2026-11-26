@@ -25,6 +25,7 @@ endpoints:
   - name: Check
     url: https://api.example.com/check
     retries: 1
+    report_fields: [id, added]
     headers:
       Authorization: Bearer ${ENDPOINTGUARD_TEST_TOKEN}
     query:

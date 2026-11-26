@@ -9,8 +9,13 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
+from .errors import ConfigError as ConfigError
+from .paths import read_file
+
 ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")
+FIELD = re.compile(r"[A-Za-z_][A-Za-z_0-9-]{0,63}")
+SENSITIVE = re.compile(r"token|secret|password|credential|authorization|api.?key|cookie", re.I)
 HEADER = re.compile(r"[!#$%&'*+.^_\x60|~0-9A-Za-z-]+")
 FORBIDDEN_HEADERS = {
     "host",
@@ -23,8 +28,18 @@ FORBIDDEN_HEADERS = {
 }
 
 
-class ConfigError(ValueError):
-    """An actionable error safe to display."""
+class ConfigLoader(yaml.SafeLoader):
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        keys: set[str] = set()
+        for key, _ in node.value:
+            if (
+                not isinstance(key, yaml.ScalarNode)
+                or key.tag != "tag:yaml.org,2002:str"
+                or key.value in keys
+            ):
+                raise ConfigError("YAML mapping keys must be unique strings")
+            keys.add(key.value)
+        return super().construct_mapping(node, deep=deep)
 
 
 @dataclass(frozen=True)
@@ -48,6 +63,8 @@ class Endpoint:
     schema: dict[str, Any] | bool | None = field(default=None, repr=False)
     required_headers: tuple[str, ...] = ()
     freshness: Freshness | None = None
+    report_fields: frozenset[str] = frozenset()
+    secret_values: frozenset[str] = field(default_factory=frozenset, repr=False)
 
 
 def mapping(value: Any) -> dict[str, Any]:
@@ -61,22 +78,25 @@ def fields(data: dict[str, Any], allowed: set[str]) -> None:
         raise ConfigError("contains an unknown field")
 
 
-def interpolate(value: str) -> str:
+def interpolate(value: str, secrets: set[str]) -> str:
     def replace(match: re.Match[str]) -> str:
         name = match[1]
         if name not in os.environ:
             raise ConfigError("a referenced environment variable is unset")
-        return os.environ[name]
+        resolved = os.environ[name]
+        if resolved:
+            secrets.add(resolved)
+        return resolved
 
     return ENV.sub(replace, value)
 
 
-def strings(value: Any, *, headers: bool = False) -> dict[str, str]:
+def strings(value: Any, secrets: set[str], *, headers: bool = False) -> dict[str, str]:
     result: dict[str, str] = {}
     for key, item in mapping(value).items():
         if not isinstance(item, (str, int, float, bool)):
             raise ConfigError("headers and query parameters require scalar values")
-        resolved = interpolate(str(item))
+        resolved = interpolate(str(item), secrets)
         if headers and (
             not HEADER.fullmatch(key)
             or key.lower() in FORBIDDEN_HEADERS
@@ -118,7 +138,7 @@ def checked_url(value: Any) -> str:
     if (
         url.scheme not in {"http", "https"}
         or not url.host
-        or url.port == 0
+        or (url.port is not None and not 1 <= url.port <= 65535)
         or url.userinfo
         or "#" in value
         or any(ord(char) < 33 for char in value)
@@ -173,7 +193,7 @@ def validate_schema(schema: Any) -> None:
 
 def endpoint(value: Any, allowlist: set[str]) -> Endpoint:
     data = mapping(value)
-    fields(data, set(Endpoint.__dataclass_fields__))
+    fields(data, set(Endpoint.__dataclass_fields__) - {"secret_values"})
     name = data.get("name")
     if not isinstance(name, str) or not LABEL.fullmatch(name):
         raise ConfigError("name must be a plain label of 1 to 64 characters")
@@ -194,12 +214,25 @@ def endpoint(value: Any, allowlist: set[str]) -> Endpoint:
         not isinstance(item, str) or not HEADER.fullmatch(item) for item in required
     ):
         raise ConfigError("required_headers must be a list of header names")
+    public = data.get("report_fields", [])
+    if (
+        not isinstance(public, list)
+        or len(public) > 100
+        or any(
+            not isinstance(item, str) or not FIELD.fullmatch(item) or SENSITIVE.search(item)
+            for item in public
+        )
+    ):
+        raise ConfigError("report_fields must list up to 100 public field names")
+    secrets: set[str] = set()
+    headers = strings(data.get("headers", {}), secrets, headers=True)
+    query = strings(data.get("query", {}), secrets)
     return Endpoint(
         name=name,
         url=url,
         method=method,
-        headers=strings(data.get("headers", {}), headers=True),
-        query=strings(data.get("query", {})),
+        headers=headers,
+        query=query,
         timeout=number(data, "timeout", 5, 0.1, 30),
         expected_status=integer(data, "expected_status", 200, 100, 599),
         latency_limit_ms=(
@@ -210,16 +243,14 @@ def endpoint(value: Any, allowlist: set[str]) -> Endpoint:
         schema=schema,
         required_headers=tuple(required),
         freshness=freshness,
+        report_fields=frozenset(public),
+        secret_values=frozenset(secrets),
     )
 
 
 def load_config(path: Path) -> list[Endpoint]:
     try:
-        with path.open("rb") as stream:
-            raw = stream.read(1_048_577)
-        if len(raw) > 1_048_576:
-            raise ConfigError("configuration exceeds 1 MiB")
-        data = mapping(yaml.safe_load(raw))
+        data = mapping(yaml.load(read_file(path, 1_048_576), Loader=ConfigLoader))
     except (OSError, UnicodeError, yaml.YAMLError, RecursionError):
         raise ConfigError("could not read configuration as YAML") from None
     fields(data, {"allowlist", "endpoints"})

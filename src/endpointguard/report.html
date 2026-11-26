@@ -3,85 +3,228 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EndpointGuard report</title>
-<style>
-:root {
-  color-scheme: light dark; --bg:#f4f6fc; --card:#fff; --text:#15213b;
-  --muted:#4c5874; --line:#d8dfee; --good:#07764f; --bad:#ae273f;
-  --blue:#3663ce; --violet:#7854ae;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg:#101626; --card:#1a2337; --text:#edf2ff; --muted:#bac6e2;
-  --line:#344362; --good:#70e2af; --bad:#ffa0ae; --blue:#8eafff; --violet:#c7a2ff; }
-}
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:1rem/1.5 system-ui,sans-serif; }
-main { width:min(68rem,calc(100% - 2rem)); margin:3rem auto; }
-h1,h2,h3 { line-height:1.2; margin:0; }
-h1 { font-size:clamp(2rem,6vw,3.4rem); letter-spacing:-.04em; }
-header p,.meta,.empty { color:var(--muted); }
-.summary,.grid { display:grid; gap:1rem; }
-.summary { grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); margin:2rem 0; }
-.grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); margin-top:1rem; }
-article,.metric { background:var(--card); border:1px solid var(--line);
-  border-radius:1rem; padding:1.25rem; overflow-wrap:anywhere; }
-.metric strong { display:block; font-size:1.65rem; }
-.title { display:flex; gap:1rem; justify-content:space-between; align-items:baseline; }
-.passed { color:var(--good); } .failed { color:var(--bad); }
-.badge { font-weight:700; text-transform:uppercase; font-size:.8rem; }
-ul { padding-left:1.3rem; } li+li { margin-top:.4rem; }
-svg { display:block; width:100%; height:2rem; margin-top:.45rem; }
-.track { fill:var(--line); } .p50 { fill:var(--blue); } .p95 { fill:var(--violet); }
-.latency { display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:.9rem; }
-code { font-size:.88em; }
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Endpoint Guard · API check report</title>
+<style>{% include "report.css" %}</style>
 </head>
 <body>
-<main>
-<header>
-  <h1>EndpointGuard</h1>
-  <p>API check report · <time datetime="{{ run.started_at }}">{{ run.started_at }}</time>
-    · v{{ run.version }}</p>
+<a class="skip" href="#main">Skip to report</a>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="#main">
+      {% include "mark.svg" %}
+      <span>Endpoint Guard</span>
+    </a>
+    <nav aria-label="Report sections">
+      <a href="#overview">Overview</a><a href="#endpoints">Endpoints</a>
+      <a href="#latency">Latency</a><a href="#drift">Drift</a>
+    </nav>
+    <button type="button" id="theme" hidden aria-label="Switch report theme">
+      <span aria-hidden="true">◐</span> Theme
+    </button>
+  </div>
 </header>
-<section class="summary" aria-label="Run summary">
-  <div class="metric">Run result<strong class="{{ run.status }}">{{ run.status|capitalize }}</strong></div>
-  <div class="metric">Endpoints passed<strong>{{ run.passed }}</strong></div>
-  <div class="metric">Endpoints failed<strong>{{ run.failed }}</strong></div>
+
+<main class="shell" id="main">
+<section class="hero" id="overview" aria-labelledby="title">
+  <div>
+    <p class="eyebrow">{{ 'Local demo' if run.demo else 'Run overview' }}</p>
+    <h1 id="title">API check report</h1>
+    <p class="subtle">Started <time datetime="{{ run.started_at }}">{{ run.started_at[:10] }} {{ run.started_at[11:19] }} UTC</time>
+      <span class="separator" aria-hidden="true">·</span> v{{ run.version }}</p>
+  </div>
+  <div class="verdict {{ run.status }}">
+    <span class="pill {{ run.status }}">{{ run.status | capitalize }}</span>
+    <p>{{ 'Intentional demo failures' if run.demo and run.status == 'failed' else
+      ('Checks need review' if run.status == 'failed' else
+        ('All checks passed' if total else 'No endpoints recorded')) }}</p>
+    {% if run.fail_on_warning %}<small>Warnings fail this run</small>{% endif %}
+  </div>
 </section>
-<h2>Endpoints</h2>
-<div class="grid">
-{% for item in run.endpoints %}
-<article>
-  <div class="title"><h3>{{ item.name }}</h3>
-    <span class="badge {{ item.status }}">{{ item.status }}</span></div>
-  <p class="meta">{{ item.samples }} sample(s) · HTTP {{ item.statuses|join(', ') or '—' }}</p>
-  {% if item.p95_ms is not none %}
-  <div class="latency"><span>p50 {{ '%.1f'|format(item.p50_ms) }} ms</span>
-    <span>p95 {{ '%.1f'|format(item.p95_ms) }} ms</span></div>
-  <svg viewBox="0 0 300 30" preserveAspectRatio="none" role="img"
-    aria-label="p50 and p95 on a shared scale from zero to {{ scale }} milliseconds">
-    <rect class="track" width="300" height="10" rx="3" />
-    <rect class="p50" width="{{ 300 * item.p50_ms / scale }}" height="10" rx="3" />
-    <rect class="track" y="17" width="300" height="10" rx="3" />
-    <rect class="p95" y="17" width="{{ 300 * item.p95_ms / scale }}" height="10" rx="3" />
-  </svg>
-  {% else %}<p class="empty">No completed response timing</p>{% endif %}
-  {% if item.issues %}
-  <ul class="failed">{% for issue in item.issues %}<li>{{ issue.message }}</li>{% endfor %}</ul>
+
+<section class="overview" aria-label="Run metrics">
+  <div class="outcomes panel">
+    <h2>Endpoint outcomes</h2>
+    <div class="pass-rate">
+      <strong>{{ ('%.0f' | format(100 * run.passed / total)) ~ '%' if total else '—' }}</strong>
+      <span>pass rate · {{ total }} endpoint{{ '' if total == 1 else 's' }}</span>
+    </div>
+    {% if total %}
+    <div class="balance" role="img" aria-label="{{ run.passed }} passed and {{ run.failed }} failed">
+      <span class="passed-bar" style="width:{{ 100 * run.passed / total }}%"></span>
+      <span class="failed-bar" style="width:{{ 100 * run.failed / total }}%"></span>
+    </div>
+    {% endif %}
+    <div class="legend"><span class="passed">{{ run.passed }} passed</span><span class="failed">{{ run.failed }} failed</span></div>
+  </div>
+  <dl class="metrics">
+    <div class="panel"><dt>Warnings</dt><dd class="{{ 'warning' if warnings }}">{{ warnings }}</dd></div>
+    <div class="panel"><dt>Highest p95</dt><dd>{{ ('%.1f' | format(highest)) ~ ' ms' if highest is not none else '—' }}</dd></div>
+    <div class="panel"><dt>Potentially breaking drift</dt><dd class="{{ 'failed' if breaking }}">{{ breaking }}</dd></div>
+    <div class="panel"><dt>Run duration</dt><dd>{{ ('%.2f' | format(run.duration_ms / 1000)) ~ ' s' if run.duration_ms is not none else '—' }}</dd></div>
+  </dl>
+</section>
+
+<section class="section" id="endpoints" aria-labelledby="endpoint-title">
+  <div class="section-head">
+    <h2 id="endpoint-title">Endpoint explorer</h2>
+    <p class="subtle">Inspect response evidence and contract failures.</p>
+  </div>
+  {% if endpoints %}
+  <div class="toolbar panel" id="controls" hidden>
+    <label class="search-label">Search endpoints
+      <input id="query" type="search" placeholder="Endpoint name" autocomplete="off">
+    </label>
+    <label>Outcome
+      <select id="filter">
+        <option value="all">All</option><option value="failed">Failed</option>
+        <option value="warnings">Warnings</option><option value="passed">Passed</option>
+        <option value="drift">Drift</option>
+      </select>
+    </label>
+    <label>Sort by
+      <select id="sort">
+        <option value="severity">Severity</option><option value="latency">Latency</option>
+        <option value="name">Name</option>
+      </select>
+    </label>
+    <div class="expand"><button type="button" id="expand">Expand all</button><button type="button" id="collapse">Collapse all</button></div>
+    <p class="result-count subtle" id="count" aria-live="polite"></p>
+  </div>
+  <p id="empty-filter" class="panel empty" hidden>No endpoints match. Try another name or outcome.</p>
   {% endif %}
-  {% if item.warnings %}
-  <ul>{% for warning in item.warnings %}<li>Warning · {{ warning.message }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if item.drift %}
-  <h4>Response-shape drift</h4>
-  <ul>{% for change in item.drift %}
-    <li><code>{{ change.path }}</code> · {{ change.kind }}
-      ({{ 'potentially breaking' if change.breaking else 'nonbreaking' }})</li>
-  {% endfor %}</ul>
-  {% endif %}
-</article>
-{% endfor %}
-</div>
+  <div id="endpoint-list" class="endpoint-list">
+    {% for item in endpoints %}
+    {% set ordinal = loop.index %}
+    <details open class="endpoint panel {{ item.status }}" data-outcome="{{ item.status }}"
+      data-warnings="{{ item.warnings | length }}" data-drift="{{ item.drift_count }}"
+      data-severity="{{ item.severity_rank }}" data-latency="{{ item.p95_ms if item.p95_ms is not none else -1 }}">
+      <summary>
+        <span class="endpoint-name">{{ item.name }}</span>
+        <span class="endpoint-summary">
+          {% if item.status == 'passed' and item.warnings %}<span class="pill warning">Warnings</span>{% endif %}
+          <span class="pill {{ item.status }}">{{ item.status | capitalize }}</span>
+          <span class="chevron" aria-hidden="true"></span>
+        </span>
+      </summary>
+      <div class="endpoint-body">
+        <dl class="facts">
+          <div><dt>HTTP status</dt><dd>{{ item.statuses | join(', ') or 'No response' }}</dd></div>
+          <div><dt>Samples planned</dt><dd>{{ item.samples }}</dd></div>
+          <div><dt>Retries</dt><dd>{{ item.retries }}</dd></div>
+          <div><dt>{{ 'p95' if item.statuses | length > 1 else 'Latency' }}</dt>
+            <dd>{{ ('%.1f' | format(item.p95_ms)) ~ ' ms' if item.p95_ms is not none else '—' }}</dd></div>
+        </dl>
+        {% for issue in item.issues + item.warnings %}
+        <article class="issue {{ 'blocking' if issue.blocking else 'advisory' }}">
+          <div class="issue-heading"><strong>{{ issue.message }}</strong>
+            <span class="severity">{{ issue.severity | capitalize }} · {{ issue.rule }} · {{ 'Blocking' if issue.blocking else 'Advisory' }}</span>
+          </div>
+          {% if issue.path or issue.keyword %}<p class="path">
+            {% if issue.path %}<code>{{ issue.path }}</code>{% endif %}
+            {% if issue.keyword %}<span class="keyword">{{ issue.keyword }}</span>{% endif %}
+          </p>{% endif %}
+          {% if issue.expected or issue.actual or issue.sample %}
+          <dl class="evidence">
+            {% if issue.expected %}<div><dt>Expected</dt><dd>{{ issue.expected }}</dd></div>{% endif %}
+            {% if issue.actual %}<div><dt>Observed</dt><dd>{{ issue.actual }}</dd></div>{% endif %}
+            {% if issue.sample %}<div><dt>Sample</dt><dd>{{ issue.sample }}</dd></div>{% endif %}
+          </dl>
+          {% endif %}
+          <p class="subtle guidance">{{ issue.guidance }}</p>
+        </article>
+        {% else %}<p class="subtle">No issues or warnings recorded.</p>{% endfor %}
+        {% if item.drift %}<a class="detail-link" href="#drift-{{ ordinal }}">Inspect structural changes <span aria-hidden="true">→</span></a>{% endif %}
+      </div>
+    </details>
+    {% else %}<p class="panel empty">No endpoint results were recorded.</p>{% endfor %}
+  </div>
+</section>
+
+<section class="section" id="latency" aria-labelledby="latency-title">
+  <div class="section-head">
+    <h2 id="latency-title">Latency evidence</h2>
+    <p class="subtle">Completed final attempts on a shared scale. DNS and retry backoff are excluded.</p>
+  </div>
+  {% if latency_endpoints %}
+  <div class="panel distribution">
+    {% if run.format == 1 %}<p class="subtle">This v1 report contains summary timings only.</p>
+    {% else %}
+    <div class="chart-legend"><span><i class="dot"></i> Sample</span><span><i class="threshold"></i> Budget</span></div>
+    {% endif %}
+    {% for item in latency_endpoints %}
+    <article class="plot-row">
+      <div class="plot-name"><strong>{{ item.name }}</strong>
+        {% if item.statuses | length > 1 %}
+        <span>p50 {{ '%.1f' | format(item.p50_ms) }} · p95 {{ '%.1f' | format(item.p95_ms) }} ms</span>
+        {% else %}<span>{{ '%.1f' | format(item.p95_ms) }} ms · 1 sample</span>{% endif %}
+      </div>
+      {% if item.latencies_ms %}
+      <div class="plot-axis">
+        <svg width="100%" height="34" role="img" aria-label="{{ item.name }} samples in milliseconds: {{ item.latencies_ms | join(', ') }}{% if item.budget_ms %}; budget {{ item.budget_ms }}{% endif %}">
+          <line class="axis-line" x1="0%" x2="100%" y1="17" y2="17"/>
+          {% if item.budget_ms is not none %}
+          <line class="budget-line" x1="{{ 2 + 96 * item.budget_ms / scale }}%" x2="{{ 2 + 96 * item.budget_ms / scale }}%" y1="2" y2="32"/>
+          {% endif %}
+          {% for sample in item.latencies_ms %}
+          <circle class="sample-dot" cx="{{ 2 + 96 * sample / scale }}%" cy="{{ [17, 9, 25][loop.index0 % 3] }}" r="4.5"><title>{{ '%.3f' | format(sample) }} ms</title></circle>
+          {% endfor %}
+        </svg>
+        <div class="ticks" aria-hidden="true">{% for tick in ticks %}<span>{{ '%g' | format(tick) }}</span>{% endfor %}</div>
+      </div>
+      {% endif %}
+      <details class="raw-samples">
+        <summary>{{ 'Measurements' if item.latencies_ms else 'Saved summary' }}</summary>
+        {% if item.latencies_ms %}<p>{{ item.latencies_ms | join(' ms, ') }} ms</p>{% endif %}
+        {% if item.budget_ms is not none %}<p>Budget {{ '%g' | format(item.budget_ms) }} ms</p>{% endif %}
+        {% if not item.latencies_ms %}<p>Individual measurements unavailable.</p>{% endif %}
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}<p class="panel empty">No completed latency measurements were recorded.</p>{% endif %}
+</section>
+
+{% macro shape(value) %}
+  {% if value %}
+    <span class="type">{{ value.types | join(' | ') }}</span>
+    <span class="shape-note">{{ 'Nullable' if value.nullable else 'Non-null' }}{% if value.required is not none %} · {{ 'Required' if value.required else 'Optional' }}{% endif %}</span>
+  {% else %}<span class="subtle">—</span>{% endif %}
+{% endmacro %}
+
+<section class="section" id="drift" aria-labelledby="drift-title">
+  <div class="section-head">
+    <h2 id="drift-title">Schema drift</h2>
+    <p class="subtle">Observed structure compared with the approved baseline.</p>
+  </div>
+  {% if has_drift %}
+  <div class="drift-list">
+    {% for item in endpoints %}
+    {% if item.drift %}
+    <details class="panel drift-card" id="drift-{{ loop.index }}" open>
+      <summary><strong>{{ item.name }}</strong><span class="chevron" aria-hidden="true"></span></summary>
+      {% if item.drift_count > item.drift | length %}<p class="limit subtle">Showing {{ item.drift | length }} of {{ item.drift_count }} changes.</p>{% endif %}
+      <div class="drift-columns" aria-hidden="true"><span>Path and classification</span><span>Previous shape</span><span>Current shape</span></div>
+      <ul>
+        {% for change in item.drift %}
+        <li class="change">
+          <div class="change-name"><code>{{ change.path }}</code><strong>{{ change.kind }}</strong>
+            <span class="pill {{ 'failed' if change.breaking else 'info' }}">{{ 'Potentially breaking' if change.breaking else 'Nonbreaking' }}</span>
+          </div>
+          <div class="before"><span class="mobile-label">Previous shape</span>{{ shape(change.before) }}</div>
+          <div class="after"><span class="mobile-label">Current shape</span>{{ shape(change.after) }}</div>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}<p class="panel empty">No structural changes were recorded.</p>{% endif %}
+</section>
 </main>
+
+<footer class="shell footer"><span>Endpoint Guard · v{{ run.version }}</span><a href="#main">Back to top ↑</a></footer>
+<script>{% include "report.js" %}</script>
 </body>
 </html>
