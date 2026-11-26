@@ -88,6 +88,11 @@ The verified PowerShell demo run produced **2 passed, 5 failed**. The table belo
 | Flaky | PASS | A transient failure triggered a retry |
 | Schema drift | FAIL | `$.items[].id` changed from integer to string and `$.items[].label` was added |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo-report-dark.png">
+  <img alt="EndpointGuard demo report showing seven endpoint results, latency charts, and schema drift details" src="docs/demo-report-light.png">
+</picture>
+
 ## Development
 
 ```powershell
