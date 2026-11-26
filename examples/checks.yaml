@@ -11,6 +11,7 @@ endpoints:
     retries: 1
     latency_limit_ms: 750
     required_headers: [Content-Type]
+    report_fields: [ok, updated_at]
     schema:
       type: object
       required: [ok, updated_at]

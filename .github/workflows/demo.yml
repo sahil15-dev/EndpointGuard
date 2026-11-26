@@ -16,7 +16,17 @@ jobs:
           code=0
           endpointguard demo --output-dir reports || code=$?
           test "$code" -eq 1
-          python -c "import json; r=json.load(open('reports/report.json')); assert (r['passed'], r['failed']) == (2, 5)"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          reports = Path("reports")
+          report = json.loads((reports / "report.json").read_text(encoding="utf-8"))
+          assert (report["format"], report["passed"], report["failed"]) == (2, 2, 5)
+          assert ElementTree.parse(reports / "report.xml").getroot().attrib["failures"] == "5"
+          assert "Endpoint explorer" in (reports / "report.html").read_text(encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: endpointguard-demo
