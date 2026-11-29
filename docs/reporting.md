@@ -4,9 +4,9 @@ Each run writes `report.json`, `report.xml`, and `report.html`. The terminal, JU
 
 ## JSON format 2
 
-The integer `format` is the format version. Top-level fields describe `version`, UTC `started_at`, `passed`, `failed`, `status`, `fail_on_warning`, optional `duration_ms`, and whether this is a synthetic `demo`. The `endpoints` array keeps the configured order.
+`format` is the report version, and `version` is the Endpoint Guard version. The run also records UTC `started_at`, `passed`, `failed`, `status`, `fail_on_warning`, and whether it was a local `demo`. `duration_ms` is null when unavailable. The `endpoints` array keeps the configured order.
 
-Each endpoint contains `name`, `status`, planned `samples`, HTTP `statuses`, completed `latencies_ms`, `p50_ms`, `p95_ms`, optional `budget_ms`, and retry count. Samples and status arrays describe the same completed final attempts in order. Durations use milliseconds. See [architecture](architecture.md) for timing boundaries.
+Each endpoint contains `name`, `status`, planned `samples`, HTTP `statuses`, `latencies_ms`, `p50_ms`, `p95_ms`, `budget_ms`, and the number of `retries`. The `statuses` and `latencies_ms` arrays describe the same completed final attempts in order. Percentiles and the configured latency budget may be null. See [architecture](architecture.md) for timing boundaries.
 
 The `issues` and `warnings` arrays contain structured condition records. Each has a stable `code`, `severity`, `blocking`, categorized `rule`, public `message`, safe `expected` and `actual` descriptions, and `guidance`. The sample number, masked path, and allowlisted validator keyword are present where available. Each sample emits up to six schema violations plus a notice if more were observed.
 

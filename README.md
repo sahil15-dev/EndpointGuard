@@ -2,7 +2,7 @@
 
 # Endpoint Guard
 
-Check API health, validate response contracts, and review structural drift from one CLI.
+Check API availability, validate JSON responses, and compare their structure with an approved baseline.
 
 [![CI](https://github.com/sahil15-dev/EndpointGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/sahil15-dev/EndpointGuard/actions/workflows/ci.yml)
 [![Python 3.11–3.13](assets/python.svg)](pyproject.toml)
@@ -17,12 +17,12 @@ Check API health, validate response contracts, and review structural drift from 
 
 ## An HTTP 200 does not guarantee a healthy API contract
 
-A response can arrive late, contain stale data, omit a required header, or change a field type while still returning HTTP 200. Endpoint Guard runs a fixed set of checks against APIs you are authorized to monitor and records the evidence in reports you can open offline.
+A response can arrive late, contain stale data, omit a required header, or change a field type while still returning HTTP 200. Configure checks for the APIs you are authorized to monitor and review the results offline.
 
-- **Availability and latency** cover status, connection errors, deadlines, retries, and measured final-attempt latency.
-- **Contract checks** validate Draft 2020-12 JSON Schema, required headers, and timestamp freshness.
-- **Observed drift** compares nested fields, arrays, types, optionality, and nullability with an approved baseline.
-- **Reviewable results** include a terminal summary, versioned JSON, JUnit XML, and a self-contained interactive HTML report.
+- **Availability and latency** track HTTP status, connection errors, timeouts, retries, and final-attempt latency.
+- **Response contracts** check JSON responses against a Draft 2020-12 schema, verify required headers, and check timestamp freshness.
+- **Schema drift** compares nested fields, arrays, types, optionality, and nullability with an approved baseline.
+- **Reports** include a terminal summary, versioned JSON, JUnit XML, and self-contained interactive HTML.
 
 ### Review a contract change
 
@@ -54,14 +54,7 @@ python3 -m venv .venv
 .venv/bin/endpointguard demo -o reports
 ```
 
-The demo starts and stops its own localhost server. It writes `reports/report.html`, `report.json`, and `report.xml`. Exit code **1** is expected. A verified run produced **2 passed and 5 intentionally failed**. Timing depends on the machine.
-
-```text
-Local demo. Some checks intentionally fail, so exit code 1 is expected.
-| Endpoint        | Result | Latency (ms)          | Details                  |
-| Healthy         | PASS   | 27.2 (1 sample)       | -                        |
-| Slow            | FAIL   | p50 199.1 / p95 204.5 | p95 exceeded 75 ms       |
-```
+The demo starts and stops its own localhost server and writes `report.html`, `report.json`, and `report.xml` to `reports/`. The default run reports two passes and five intentional failures, so expect exit code **1**. Latency varies by machine.
 
 When you have the URL of an authorized endpoint, run `endpointguard init` to create a starter configuration. Review the allowlist and validate it offline with `endpointguard validate endpointguard.yaml`. See the [CLI reference](docs/cli-reference.md) for running checks and approving baselines.
 

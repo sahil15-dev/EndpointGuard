@@ -220,7 +220,7 @@ def html(run: Run) -> str:
 def output_directory(directory: Path, *protected: Path | None) -> None:
     local_path(directory)
     try:
-        # A valid input with an unusual filename must never become an output artifact.
+        # Reject output paths that would overwrite an input file.
         targets = {(directory / name).resolve() for name in ARTIFACTS}
         if any(path is not None and path.resolve() in targets for path in protected):
             raise ConfigError("choose an output directory that preserves the input files")

@@ -1,9 +1,9 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from test_cli import invoke, setup_check
-from typer.testing import CliRunner
 
 from endpointguard import cli
 from endpointguard.errors import ConfigError
@@ -46,7 +46,7 @@ def test_preview_and_diff_preserve_the_baseline(tmp_path, monkeypatch):
 def test_report_command_is_offline_and_preserves_source(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "run_checks", lambda *args, **kwargs: pytest.fail("network access"))
     source = tmp_path / "report.html"
-    data = Run(cli.datetime.now(cli.UTC), []).as_dict()
+    data = Run(datetime.now(UTC), []).as_dict()
     source.write_text(json.dumps(data))
     result = invoke("report", source, "-o", tmp_path)
     assert result.exit_code == 2
@@ -79,10 +79,12 @@ def test_rejects_reserved_or_network_paths(name):
 def test_output_cannot_replace_configuration(tmp_path, monkeypatch):
     source, _ = setup_check(tmp_path, monkeypatch)
     config = source.rename(tmp_path / "report.json")
-    # Use CliRunner directly so a request caused by a regression cannot pass unnoticed.
-    result = CliRunner().invoke(cli.app, ["run", str(config), "-o", str(tmp_path)])
+    original = config.read_bytes()
+    monkeypatch.setattr(cli, "run_checks", lambda *args, **kwargs: pytest.fail("network access"))
+    result = invoke("run", config, "-o", tmp_path)
     assert result.exit_code == 2 and "preserves the input files" in result.output
     assert invoke("baseline", config, "-o", config, "--approve").exit_code == 2
+    assert config.read_bytes() == original
 
 
 def test_limits_and_regular_files(tmp_path):

@@ -30,7 +30,7 @@ endpoints:
       max_age_seconds: 300
 ```
 
-Provide `ENDPOINTGUARD_API_TOKEN` in the process environment. In CI, map your secret store entry to the variable. In an interactive PowerShell 7.2 or newer session, use:
+Set `ENDPOINTGUARD_API_TOKEN` in the process environment or map it from your CI secret store. In PowerShell 7.2 or newer, use `Read-Host -MaskInput` to enter the token.
 
 ```powershell
 $env:ENDPOINTGUARD_API_TOKEN = Read-Host 'API token' -MaskInput
@@ -57,10 +57,8 @@ Run only against a service you are authorized to check. Review the configured me
 
 Interpolate `${VARIABLE}` in header and query values. An unset variable fails configuration validation. HEAD checks cannot use schema or freshness rules. Use unique string keys in YAML mappings. Run `endpointguard validate CONFIG` to catch syntax and configuration errors without contacting the endpoints.
 
-Retries apply to transport errors, timeouts, and unexpected HTTP 408, 429, 500, 502, 503, or 504 responses. Each retry waits 100, 200, or 400 milliseconds. Recovered failures appear as warnings. Use `--fail-on-warning` to include warnings in the run verdict.
+Retries apply to transport errors, timeouts, and unexpected HTTP 408, 429, 500, 502, 503, or 504 responses. The first, second, and third retries wait 100, 200, and 400 milliseconds, respectively. Each retry produces a warning. Use `--fail-on-warning` to fail checks that report warnings.
 
 ## Baselines
 
-Use `endpointguard baseline CONFIG -o FILE` to capture passing GET results. Capture aggregates object fields across samples and array elements. Properties observed on every object of the same shape are treated as required. Fields becoming optional, removed fields, and type differences are potentially breaking. New fields and optional fields becoming required are reported as nonbreaking. Empty arrays do not establish element structure. Observed JSON values are never stored. Field names outside the supported identifier syntax, or matching common credential names or known request values, are omitted.
-
-The destination directory must exist and support hard links for race-safe first capture. Review a replacement with `--preview` and use `--approve` to replace it explicitly. See [schema drift](schema-drift.md).
+Use `endpointguard baseline CONFIG -o FILE` to capture response structure from passing GET checks. The destination directory must exist and support hard links. Baselines omit JSON values and field names that fall outside the supported identifier syntax or match common credential names or known request values. See [schema drift](schema-drift.md) for how samples are compared and how to approve a replacement.

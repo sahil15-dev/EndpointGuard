@@ -203,9 +203,9 @@ def inspect_body(
             )
         )
     try:
-        sample = Shape()
-        sample.observe(data, secrets)
-        # Commit only after the sample fits within the shape depth limit.
+        # Check depth before updating the accumulated shape.
+        sample_shape = Shape()
+        sample_shape.observe(data, secrets)
         result.shape.observe(data, secrets)
     except RecursionError:
         result.issues.append(Issue("shape", "JSON nesting exceeds the supported depth"))

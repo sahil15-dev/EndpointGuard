@@ -65,7 +65,8 @@ def test_structural_evidence_and_adversarial_redaction(tmp_path):
     run = Run(datetime.now(UTC), results, duration_ms=12)
     write_reports(run, tmp_path)
     for artifact in tmp_path.iterdir():
-        assert not any(marker in artifact.read_text(encoding="utf-8") for marker in markers)
+        contents = artifact.read_text(encoding="utf-8")
+        assert not any(marker in contents for marker in markers), artifact.name
     reloaded = load_report(tmp_path / "report.json")
     assert reloaded == run.as_dict()
     assert render(reloaded) == html(run)

@@ -7,7 +7,7 @@
 - Added interactive endpoint search, filters, sorting, latency dot plots, and before/after comparison in standalone HTML. Included theme switching, responsive layouts, and print styling.
 - Masked field labels by default and prevented raw schema values and instance values from entering diagnostic reports. Added file-path checks and strict YAML mapping keys.
 - Moved CA context creation outside concurrent attempts to reduce event-loop blocking while retaining per-attempt connections.
-- Refreshed local demo visuals, usage instructions, and release verification.
+- Updated the demo screenshots and CLI documentation.
 
 ## 0.1.0
 
